@@ -3,6 +3,7 @@
 #include "macDisplayPacing.h"
 #include "macPresentationStats.h"
 #include "macRenderDeadline.h"
+#include "macFrameInterpolator.h"
 #if __has_include(<StateReporting/StateReporting.h>)
 #import <StateReporting/StateReporting.h>
 #define P5M_STATE_REPORTING 1
@@ -414,6 +415,10 @@ struct MetalRenderer::Impl : std::enable_shared_from_this<MetalRenderer::Impl>
 	id<MTLFXSpatialScaler> fx_scaler;
 	id<MTLTexture> fx_in, fx_out;
 	QSize fx_in_size, fx_out_size;
+
+	// VideoToolbox frame generation (opt-in: CHIAKI_FRAMEGEN=1, macOS 26+).
+	// Null when off; set once in create(), before any frame arrives.
+	std::unique_ptr<MacFrameInterpolator> framegen;
 
 	// Display-link automático em telas variáveis (macOS 14+), com override manual:
 	// CAMetalDisplayLink calls us on our own thread right when a refresh needs
@@ -1729,6 +1734,14 @@ std::unique_ptr<MetalRenderer> MetalRenderer::create(QWindow *window)
 	qCInfo(chiakiGui) << "Metal renderer: MetalFX spatial upscaling"
 	                  << (d->fx_enabled ? "on" : fx_wanted ? "unsupported" : "off (CHIAKI_METALFX=1 turns it on)");
 
+	const char *fg_env = std::getenv("CHIAKI_FRAMEGEN");
+	const bool fg_wanted = fg_env && fg_env[0] == '1';
+	const bool fg_enabled = fg_wanted && MacFrameInterpolator::supported();
+	if (fg_enabled)
+		d->framegen = std::make_unique<MacFrameInterpolator>();
+	qCInfo(chiakiGui) << "Metal renderer: frame generation"
+	                  << (fg_enabled ? "on" : fg_wanted ? "unsupported" : "off (CHIAKI_FRAMEGEN=1 turns it on)");
+
 	NSView *view = (__bridge NSView *)reinterpret_cast<void *>(window->winId());
 	if (!view) {
 		qCCritical(chiakiGui) << "Metal renderer: window has no NSView";
@@ -2031,6 +2044,13 @@ bool MetalRenderer::setVideoFrame(AVFrame *frame)
 	if (frame->format == AV_PIX_FMT_VIDEOTOOLBOX) {
 		d->logFormatOnce(frame->format, "frames sampled directly (zero-copy)");
 		v = d->wrapVideoToolbox(frame);
+		// Step 2: interpolate each pair on the interpolator's queue and only
+		// log the timing; the frames shown are not touched yet.
+		if (v && d->framegen) {
+			d->framegen->configure(frame->width, frame->height,
+				CVPixelBufferGetPixelFormatType((CVPixelBufferRef)frame->data[3]));
+			d->framegen->submit(frame->data[3]);
+		}
 	} else {
 		d->logFormatOnce(frame->format, "frames uploaded from system memory");
 		v = d->uploadSoftware(frame);

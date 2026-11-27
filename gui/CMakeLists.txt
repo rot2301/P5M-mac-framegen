@@ -82,6 +82,8 @@ if(APPLE)
 		src/macWakeSleep.cpp
 		include/metalrenderer.h
 		src/metalrenderer.mm
+		include/macFrameInterpolator.h
+		src/macFrameInterpolator.mm
 		include/macControllerGestures.h
 		src/macControllerGestures.mm
 		include/macStreamActivity.h
@@ -91,7 +93,7 @@ if(APPLE)
 		src/macDualSenseCoreHaptics.mm
 		src/macAudioOutput.mm
 	)
-	set_source_files_properties(src/metalrenderer.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+	set_source_files_properties(src/metalrenderer.mm src/macFrameInterpolator.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
 	set_source_files_properties(src/macDualSenseBluetooth.mm src/macDualSenseCoreHaptics.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
 elseif(WIN32)
 	list(APPEND SOURCE_FILES
@@ -217,7 +219,7 @@ if(NOT CHIAKI_ENABLE_FFMPEG_DECODER)
 endif()
 if(APPLE)
 	target_link_libraries(chiaki "-framework AudioToolbox" "-framework CoreAudio" "-framework AVFoundation" "-framework IOKit"
-		"-framework AppKit" "-framework Metal" "-framework MetalFX" "-framework QuartzCore" "-framework CoreVideo" "-framework GameController" "-framework CoreHaptics" "-framework SystemConfiguration")
+		"-framework AppKit" "-framework Metal" "-framework MetalFX" "-framework QuartzCore" "-framework CoreVideo" "-weak_framework VideoToolbox" "-framework GameController" "-framework CoreHaptics" "-framework SystemConfiguration")
 endif()
 
 if(APPLE)
