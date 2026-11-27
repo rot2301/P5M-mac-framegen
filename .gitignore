@@ -60,3 +60,4 @@ chiaki-settings.json
 # Generated Python caches
 __pycache__/
 *.py[cod]
+FRAMEGEN_HANDOFF.md
